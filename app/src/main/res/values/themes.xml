@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ShamelaEpub" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+    <color name="bg">#F6F4EF</color>
+    <color name="accent">#1F6F54</color>
+    <color name="paper">#F4EFE3</color>
+</resources>
