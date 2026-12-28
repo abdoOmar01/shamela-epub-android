@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "shamela-epub-android"
+rootProject.name = "warraq"
 include(":app")

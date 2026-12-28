@@ -4,6 +4,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The published APKs' signing key: the CI workflow sets these from the repository's secrets.
+val releaseKeystore = providers.environmentVariable("WARRAQ_KEYSTORE").orNull?.takeIf { it.isNotBlank() }
+val releaseKeystorePassword = providers.environmentVariable("WARRAQ_KEYSTORE_PASSWORD").orNull
+
 android {
     namespace = "app.shamelaepub"
     compileSdk = 37
@@ -16,13 +20,22 @@ android {
         versionName = "1.1"
     }
 
+    signingConfigs {
+        if (releaseKeystore != null) create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = releaseKeystorePassword
+            keyAlias = "warraq"
+            keyPassword = releaseKeystorePassword
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Sideloaded: sign release builds with the debug key unless a real one is configured.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the release key (a local build, a fork's pull request), sign with the debug key.
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 
