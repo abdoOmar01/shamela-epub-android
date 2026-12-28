@@ -16,18 +16,20 @@ import app.shamelaepub.R
 import app.shamelaepub.Sharing
 import app.shamelaepub.library.LibraryEntry
 import app.shamelaepub.library.LibraryStore
+import app.shamelaepub.util.ArabicFormat.FILE
 import app.shamelaepub.util.ArabicFormat.ar
+import app.shamelaepub.util.ArabicFormat.count
 
 object Notifications {
     const val PROGRESS_ID = 1
-    private const val RESULT_ID = 2
+    private const val RESULT_ID = 2 // with a tag per book, so results never replace one another
     private const val CH_PROGRESS = "progress"
     private const val CH_RESULT = "result"
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CH_PROGRESS, "التحويل الجاري", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CH_PROGRESS, "التنزيل الجاري", NotificationManager.IMPORTANCE_LOW)
                 .apply { setShowBadge(false) },
         )
         nm.createNotificationChannel(
@@ -44,18 +46,20 @@ object Notifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    fun progress(context: Context, s: ConversionState.Running?): Notification {
+    fun progress(context: Context, state: ConversionState): Notification {
+        val s = state.current
         val cancel = PendingIntent.getService(
             context,
             0,
             Intent(context, ConversionService::class.java).setAction(ConversionService.ACTION_CANCEL),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = s?.let { "تحويل الكتاب ${ar(it.job.bookId)}" + if (it.queued > 0) " (+${ar(it.queued)})" else "" }
-            ?: "تحويل كتاب"
+        val waiting = state.waiting.size
+        val title = (s?.job?.displayTitle ?: "تنزيل كتاب") + if (waiting > 0) " (+${ar(waiting)})" else ""
         val fraction = s?.fraction
         return NotificationCompat.Builder(context, CH_PROGRESS)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ContextCompat.getColor(context, R.color.accent))
             .setContentTitle(title)
             .setContentText(s?.text ?: "جارٍ التحضير…")
             .setProgress(100, ((fraction ?: 0f) * 100).toInt(), fraction == null)
@@ -68,53 +72,62 @@ object Notifications {
             .build()
     }
 
-    fun updateProgress(context: Context, s: ConversionState.Running) = notify(context, PROGRESS_ID, progress(context, s))
+    fun updateProgress(context: Context, s: ConversionState) = notify(context, PROGRESS_ID, progress(context, s))
+
+    private fun tag(bookId: Int) = "book-$bookId"
+
+    /** Clear a book's result, e.g. when it is deleted (its buttons would point at nothing). */
+    fun dismiss(context: Context, bookId: Int) = NotificationManagerCompat.from(context).cancel(tag(bookId), RESULT_ID)
 
     fun done(context: Context, library: LibraryStore, entry: LibraryEntry) {
-        val files = entry.files.map { library.file(entry, it) }
+        if (MainActivity.visible) return dismiss(context, entry.bookId) // the app itself says so
+        val files = library.files(entry)
+        // Request codes are per book too: PendingIntents that differ only in extras are the same one.
         val open = PendingIntent.getActivity(
-            context, 10, Sharing.openIntent(context, files.first()),
+            context, entry.bookId * 2, Sharing.openIntent(context, files.first()),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val share = PendingIntent.getActivity(
-            context, 11, Sharing.shareIntent(context, files, entry.title),
+            context, entry.bookId * 2 + 1, Sharing.shareIntent(context, files, entry.title),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = if (files.size > 1) "${entry.displayTitle} · ${ar(files.size)} ملفات" else entry.displayTitle
+        val text = if (files.size > 1) "${entry.displayTitle} · ${count(files.size, FILE)}" else entry.displayTitle
         notify(
             context,
             RESULT_ID,
-            NotificationCompat.Builder(context, CH_RESULT)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("الكتاب جاهز")
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setAutoCancel(true)
-                .setContentIntent(openApp(context, MainActivity.TAB_LIBRARY))
+            result(context, "الكتاب جاهز", text, MainActivity.TAB_LIBRARY)
                 .addAction(0, if (files.size > 1) "فتح الجزء الأول" else "فتح", open)
                 .addAction(0, "مشاركة", share)
                 .build(),
+            tag(entry.bookId),
         )
     }
 
-    fun failed(context: Context, job: ConversionJob, message: String) = notify(
-        context,
-        RESULT_ID,
+    fun failed(context: Context, failure: Failure) {
+        if (MainActivity.visible) return // shown in the app, with a retry button
+        notify(
+            context,
+            RESULT_ID,
+            result(context, "تعذر تنزيل ${failure.job.displayTitle}", failure.text, null).build(),
+            tag(failure.job.bookId),
+        )
+    }
+
+    private fun result(context: Context, title: String, text: String, tab: String?) =
         NotificationCompat.Builder(context, CH_RESULT)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("تعذر تحويل الكتاب ${ar(job.bookId)}")
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setColor(ContextCompat.getColor(context, R.color.accent))
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
-            .setContentIntent(openApp(context))
-            .build(),
-    )
+            .setContentIntent(openApp(context, tab))
 
-    private fun notify(context: Context, id: Int, n: Notification) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED || android.os.Build.VERSION.SDK_INT < 33
+    private fun notify(context: Context, id: Int, n: Notification, tag: String? = null) {
+        if (android.os.Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         ) {
-            NotificationManagerCompat.from(context).notify(id, n)
+            NotificationManagerCompat.from(context).notify(tag, id, n)
         }
     }
 }

@@ -14,14 +14,14 @@ object Sharing {
     fun uri(context: Context, file: File): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 
+    /** Opens the book in the user's reader. Throws ActivityNotFoundException when started without one. */
     fun openIntent(context: Context, file: File): Intent {
         val uri = uri(context, file)
         val view = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, EPUB)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        // createChooser only carries the read grant over when the target has ClipData.
         view.clipData = ClipData.newRawUri(file.name, uri)
-        return Intent.createChooser(view, "فتح الكتاب بـ")
+        return view
     }
 
     fun shareIntent(context: Context, files: List<File>, title: String): Intent {
@@ -33,6 +33,7 @@ object Sharing {
         }
         send.type = EPUB
         send.putExtra(Intent.EXTRA_SUBJECT, title)
+        // createChooser only carries the read grant over when the target has ClipData.
         send.clipData = ClipData.newRawUri(title, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return Intent.createChooser(send, "مشاركة الكتاب")

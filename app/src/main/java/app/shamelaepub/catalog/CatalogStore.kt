@@ -1,6 +1,5 @@
 package app.shamelaepub.catalog
 
-import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,15 +18,15 @@ import java.io.IOException
  * The list of shamela.ws books (title, author, section, id), built from the site's public
  * section pages, kept on disk and refreshed weekly. Searching it needs no network.
  */
-class CatalogStore(context: Context, private val fetcher: CatalogFetcher = CatalogFetcher()) {
+class CatalogStore(private val file: File, private val fetcher: CatalogFetcher = CatalogFetcher()) {
     data class State(
         val index: SearchIndex? = null,
         /** Non-null while downloading: sections fetched so far / total. */
         val loading: Pair<Int, Int>? = null,
+        /** The last download failed. Search still works when there is an [index]. */
         val error: String? = null,
     )
 
-    private val file = File(context.filesDir, "catalog.json")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -54,7 +53,7 @@ class CatalogStore(context: Context, private val fetcher: CatalogFetcher = Catal
     private suspend fun refresh() {
         _state.update { it.copy(loading = 0 to 0, error = null) }
         try {
-            val data = fetcher.download { done, total -> _state.update { it.copy(loading = done to total) } }
+            val data = fetcher.download { done, total -> _state.update { s -> s.copy(loading = maxOf(done, s.loading?.first ?: 0) to total) } }
             val tmp = File(file.path + ".tmp")
             tmp.writeText(json.encodeToString(data))
             if (!tmp.renameTo(file)) {
@@ -67,7 +66,7 @@ class CatalogStore(context: Context, private val fetcher: CatalogFetcher = Catal
             _state.update {
                 it.copy(
                     loading = null,
-                    error = if (e is IOException) "تعذر الاتصال بالمكتبة الشاملة لتحميل فهرس الكتب." else "تعذر تحميل فهرس الكتب: ${e.message}",
+                    error = if (e is IOException) "تعذر الاتصال بالمكتبة الشاملة لتنزيل قائمة الكتب. تحقق من الإنترنت." else "تعذر تنزيل قائمة الكتب: ${e.message}",
                 )
             }
         }

@@ -3,6 +3,7 @@ package app.shamelaepub.engine
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import app.shamelaepub.library.LibraryFile
+import app.shamelaepub.util.FileNames
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -55,6 +56,9 @@ class EngineBridge(private val listener: Listener) {
     fun onProgress(phase: String, done: Int, total: Int) = ConversionRepository.progress(phase, done, total)
 
     @JavascriptInterface
+    fun onTitle(title: String) = ConversionRepository.title(title)
+
+    @JavascriptInterface
     @Synchronized
     fun onMeta(json: String) {
         meta = runCatching { jsonFormat.decodeFromString<BookMeta>(json) }.getOrNull()
@@ -66,8 +70,9 @@ class EngineBridge(private val listener: Listener) {
         if (failure != null) return
         try {
             val dir = staging ?: error("no job")
-            current = LibraryFile(name = filename, label = label, pages = pages, size = size.toLong())
-            out = FileOutputStream(File(dir, filename))
+            val name = FileNames.unique(filename, label, files.map { it.name }.toSet())
+            current = LibraryFile(name = name, label = label, pages = pages, size = size.toLong())
+            out = FileOutputStream(File(dir, name))
         } catch (e: Exception) {
             failure = e
         }

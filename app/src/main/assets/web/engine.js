@@ -4,7 +4,7 @@
 // through window.AndroidBridge (see EngineBridge.kt).
 
 import { httpApi } from './js/core/api.js';
-import { loadBook } from './js/core/fetchBook.js';
+import { loadBook, parseLanding } from './js/core/fetchBook.js';
 import { buildEpubs, countVolumes } from './js/core/epub.js';
 import { makeCover } from './js/cover.js';
 import { openCache } from './js/cache.js';
@@ -38,6 +38,30 @@ function errorCode(e) {
   return 'other';
 }
 
+/** Tell the app the book's title as soon as its landing page arrives, long before the book is done. */
+function announceTitle(inner) {
+  return {
+    ...inner,
+    async html(book, page, signal) {
+      const html = await inner.html(book, page, signal);
+      if (page == null) {
+        try {
+          bridge.onTitle(parseLanding(parseHtml(html), book).meta.title ?? '');
+        } catch {
+          // only for display: loadBook reports real problems
+        }
+      }
+      return html;
+    },
+  };
+}
+
+async function clearBook(bookId) {
+  if (loaded?.id === bookId) loaded = null;
+  const cache = await cachePromise;
+  await cache?.clearBook(bookId);
+}
+
 async function getBook(bookId, signal) {
   if (loaded?.id === bookId) return { ...loaded, source: loaded.source === 'network' ? 'memory' : loaded.source };
   loaded = null;
@@ -45,7 +69,7 @@ async function getBook(bookId, signal) {
   const wrapped = cache?.wrap(api);
   await cache?.touch(bookId);
   const book = await loadBook(bookId, {
-    api: wrapped?.api ?? api,
+    api: announceTitle(wrapped?.api ?? api),
     parseHtml,
     signal,
     onProgress: ({ phase, done, total }) => bridge.onProgress(phase, done ?? 0, total ?? 0),
@@ -55,13 +79,16 @@ async function getBook(bookId, signal) {
   return loaded;
 }
 
-async function convert(bookId, opts) {
+/** `fresh`: forget the saved copy of the book first, so that it is downloaded again. */
+async function convert(bookId, opts, fresh) {
   if (controller) {
     bridge.onError('busy', 'a conversion is already running');
     return;
   }
-  controller = new AbortController();
+  controller = new AbortController(); // before anything slow, so that a cancel is never missed
   try {
+    if (fresh) await clearBook(bookId);
+    if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
     const { book, source } = await getBook(bookId, controller.signal);
     bridge.onProgress('build', 0, 0);
     await new Promise((r) => setTimeout(r, 0));
@@ -99,14 +126,8 @@ async function convert(bookId, opts) {
 }
 
 window.engine = {
-  convert: (bookId, opts) => { convert(bookId, opts ?? {}); },
+  convert: (bookId, opts, fresh) => { convert(bookId, opts ?? {}, !!fresh); },
   cancel: () => controller?.abort(),
-  /** Forget the saved copy of a book so the next conversion downloads it afresh. */
-  clearBook: async (bookId) => {
-    if (loaded?.id === bookId) loaded = null;
-    const cache = await cachePromise;
-    await cache?.clearBook(bookId);
-  },
 };
 
 bridge.onReady();

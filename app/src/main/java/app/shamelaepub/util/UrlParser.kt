@@ -9,8 +9,9 @@ object UrlParser {
     fun parseBookId(input: String?): Int? {
         val s = input?.trim() ?: return null
         if (BARE_ID.matches(s)) return s.toInt().takeIf { it > 0 }
-        return BOOK_URL.find(s)?.groupValues?.get(1)?.toInt()
+        return BOOK_URL.find(s)?.groupValues?.get(1)?.toInt()?.takeIf { it > 0 }
     }
 
-    fun bookUrl(id: Int) = "https://shamela.ws/book/$id"
+    /** Whether the text is meant as a link (so a failed [parseBookId] means a wrong link, not a book name). */
+    fun looksLikeLink(input: String): Boolean = "://" in input || "shamela.ws" in input.lowercase()
 }
