@@ -34,10 +34,10 @@ lightweight EPUB for your phone or Kindle. The *warrāq* (ورّاق) was the tr
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/search.png" alt="Search results for a book name"></td>
-    <td><img src="docs/screenshots/book.png" alt="A book's sheet with its download options"></td>
-    <td><img src="docs/screenshots/library.png" alt="The library of downloaded books"></td>
-    <td><img src="docs/screenshots/dark.png" alt="A section's books in the dark theme, with a download running"></td>
+    <td width="25%"><img src="docs/screenshots/search.png" alt="Search results for a book name"></td>
+    <td width="25%"><img src="docs/screenshots/book.png" alt="A book's sheet with its download options"></td>
+    <td width="25%"><img src="docs/screenshots/library.png" alt="The library of downloaded books"></td>
+    <td width="25%"><img src="docs/screenshots/dark.png" alt="A section's books in the dark theme, with a download running"></td>
   </tr>
   <tr>
     <td align="center">Search</td>
