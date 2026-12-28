@@ -61,37 +61,41 @@ object ArabicSearch {
 class SearchIndex(val data: CatalogData) {
     private val titles = data.books.map { " " + ArabicSearch.normalize(it.title) + " " }
     private val authors = data.books.map { " " + ArabicSearch.normalize(it.author) + " " }
+    private val byId = data.books.associateBy { it.id }
     val categoryNames: Map<Int, String> = data.categories.associate { it.id to it.name }
     val size get() = data.books.size
 
+    fun book(id: Int): CatalogBook? = byId[id]
+
     /**
      * Books whose title/author contain every word of the query (word prefixes count, so
-     * «البخار» finds «البخاري»). Best first: title starts with the query, then contains it as
-     * a phrase, then has all words, then matches through the author. Shorter titles win ties.
+     * «البخار» finds «البخاري», and so does «بخاري» without its «ال»). Best first: title starts
+     * with the query, then contains it as a phrase, then has all words, then matches through the
+     * author. Shorter titles win ties. With no query, all of [category]'s books in the site's order.
      */
-    fun search(query: String, category: Int? = null, limit: Int = 200): List<CatalogBook> {
+    fun search(query: String, category: Int? = null): List<CatalogBook> {
         val q = ArabicSearch.normalize(query)
         val words = q.split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) {
-            if (category == null) return emptyList()
-            return data.books.filter { it.category == category }.take(limit * 5)
+            return if (category == null) emptyList() else data.books.filter { it.category == category }
         }
         val hits = ArrayList<Pair<Int, Int>>() // index, rank
         for (i in data.books.indices) {
             if (category != null && data.books[i].category != category) continue
             val t = titles[i]
             val a = authors[i]
-            if (!words.all { w -> t.contains(" $w") || a.contains(" $w") }) continue
+            if (!words.all { w -> t.hasWord(w) || a.hasWord(w) }) continue
             val rank = when {
-                t.startsWith(" $q") -> 0
-                t.contains(" $q") -> 1
-                words.all { w -> t.contains(" $w") } -> 2
+                t.startsWith(" $q") || t.startsWith(" ال$q") -> 0
+                t.hasWord(q) -> 1
+                words.all { w -> t.hasWord(w) } -> 2
                 else -> 3
             }
             hits += i to rank
         }
         return hits.sortedWith(compareBy({ it.second }, { data.books[it.first].title.length }))
-            .take(limit)
             .map { data.books[it.first] }
     }
+
+    private fun String.hasWord(w: String) = contains(" $w") || contains(" ال$w")
 }

@@ -66,6 +66,24 @@ class CatalogTest {
     }
 
     @Test
+    fun theArticleIsOptional() {
+        val idx = index()
+        assertEquals(listOf(1681, 735), idx.search("بخاري").map { it.id })
+        assertEquals(listOf(1711), idx.search("رياض صالحين").map { it.id })
+        assertEquals(listOf(1711), idx.search("نووي").map { it.id })
+    }
+
+    @Test
+    fun longSectionsAndResultsAreComplete() {
+        // كتب السنة has 1,245 books.
+        val books = (1..1300).map { CatalogBook(it, "كتاب $it", "", 6) }
+        val idx = SearchIndex(CatalogData(0, listOf(Category(6, "كتب السنة")), books))
+        assertEquals(1300, idx.search("", category = 6).size)
+        assertEquals(1300, idx.search("كتاب").size)
+        assertEquals("كتاب 7", idx.book(7)!!.title)
+    }
+
+    @Test
     fun filtersBySection() {
         val idx = index()
         assertEquals(listOf(9942), idx.search("", category = 1).map { it.id })

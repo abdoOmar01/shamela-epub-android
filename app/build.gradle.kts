@@ -12,8 +12,8 @@ android {
         applicationId = "app.shamelaepub"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     buildTypes {
@@ -31,8 +31,20 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // The app is Arabic only: leave out the libraries' other translations.
+    androidResources {
+        localeFilters += "ar"
+    }
+    bundle {
+        language { enableSplit = false } // else an English phone would get the app bundle without its Arabic
+    }
+
     buildFeatures {
         compose = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true // for the Robolectric UI tests
     }
 }
 
@@ -40,7 +52,7 @@ android {
 // made in new-shamela-epub reaches the app on the next build. The copied files are
 // committed, so the app still builds when the web app isn't checked out next to it.
 val webDir = rootProject.file(providers.gradleProperty("shamelaWebDir").getOrElse("../new-shamela-epub/public"))
-val syncWebCore by tasks.registering(Sync::class) {
+val syncWebCore = tasks.register<Sync>("syncWebCore") {
     description = "Copies the shamela-epub JS core into assets/web/js"
     from(webDir.resolve("js")) {
         include("core/**", "vendor/fflate.js", "cover.js", "cache.js")
@@ -71,4 +83,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
