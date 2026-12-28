@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">الشاملة ← EPUB</string>
-    <string name="share_label">تحويل إلى EPUB</string>
+    <!-- «ورّاق»: the traditional bookman who copied and sold books. -->
+    <string name="app_name">ورّاق</string>
+    <string name="share_label">تنزيل بصيغة EPUB</string>
 </resources>
