@@ -142,13 +142,15 @@ node ../new-shamela-epub/scripts/cli.mjs 9942 --out cli   # identical apart from
 to the run. To publish a release:
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, and merge that to `main`.
-2. Tag it with the same version and push the tag:
+2. On GitHub, [draft a new release](https://github.com/abdoOmar01/warraq/releases/new), create a tag that is `v` and exactly
+   the same version (`versionName` 1.2 is `v1.2`, not `v1.2.0`), and publish it. Or push the tag, and the workflow creates
+   the release:
 
    ```bash
    git tag v1.2 && git push origin v1.2
    ```
 
-The workflow then publishes a GitHub release with the APK. It stops if the tag and `versionName` differ or the signing
+The workflow adds the APK to the release a few minutes later. It stops if the tag and `versionName` differ or the signing
 key is missing.
 
 <details>
